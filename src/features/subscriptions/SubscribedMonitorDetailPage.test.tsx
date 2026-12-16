@@ -13,6 +13,7 @@ vi.mock('../../app/AuthProvider', () => ({
 }))
 
 import { SubscribedMonitorDetailPage } from './SubscribedMonitorDetailPage'
+import { toSubscribedMonitorViewModel } from './adapters'
 
 const now = '2026-08-05T10:00:00.000Z'
 
@@ -53,6 +54,19 @@ function detail(): MonitorSubscriptionDetail {
     }],
   }
 }
+
+it('uses all assigned locations and the first success for followed website history', () => {
+  const { item } = detail()
+  item.monitor.regions = ['local', 'eu-west', 'us']
+  const sample = item.history[0]
+  item.history = ['local', 'eu-west', 'local', 'removed'].map((region) => ({ ...sample, region, status: 'failed' }))
+  const status = () => toSubscribedMonitorViewModel(item).last24Hours.at(-1)?.status
+  expect(status()).toBe('no-data')
+  item.history.push({ ...sample, region: 'us', status: 'failed' })
+  expect(status()).toBe('down')
+  item.history.push({ ...sample, region: 'us', status: 'ok' })
+  expect(status()).toBe('up')
+})
 
 const integration: Integration = {
   id: 'integration-1',

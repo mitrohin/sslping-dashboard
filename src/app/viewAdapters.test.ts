@@ -195,7 +195,7 @@ describe('toMonitorViewModel', () => {
     expect(checks.map((check) => check.id)).toEqual(originalOrder)
   })
 
-  it('marks an hourly outage only after failures from two distinct locations', () => {
+  it('requires a failure at every assigned keyword location for a red hour', () => {
     const distributedMonitor: Monitor = { ...monitor, regions: ['eu', 'us', 'ap'] }
     const result = (region: string, status: CheckResult['status']): CheckResult => ({
       id: `${region}-${status}`,
@@ -214,11 +214,28 @@ describe('toMonitorViewModel', () => {
     })
     expect(singleFailure.last24Hours.at(-1)?.status).toBe('up')
 
-    const confirmedFailure = toMonitorViewModel(distributedMonitor, {
+    const oneSuccess = toMonitorViewModel(distributedMonitor, {
       checks: [result('eu', 'failed'), result('us', 'failed'), result('ap', 'ok')],
       now,
     })
+    expect(oneSuccess.last24Hours.at(-1)?.status).toBe('up')
+
+    const incomplete = toMonitorViewModel(distributedMonitor, {
+      checks: [result('eu', 'failed'), result('us', 'failed'), result('old', 'failed'), result('ap', 'skipped')],
+      now,
+    })
+    expect(incomplete.last24Hours.at(-1)?.status).toBe('no-data')
+
+    const confirmedFailure = toMonitorViewModel(distributedMonitor, {
+      checks: [result('eu', 'failed'), result('us', 'failed'), result('ap', 'failed')],
+      now,
+    })
     expect(confirmedFailure.last24Hours.at(-1)?.status).toBe('down')
+    const tcp = toMonitorViewModel({ ...distributedMonitor, type: 'tcp' }, {
+      checks: [result('eu', 'failed'), result('us', 'failed'), result('ap', 'ok')],
+      now,
+    })
+    expect(tcp.last24Hours.at(-1)?.status).toBe('down')
   })
 
   it('builds the 24-hour bars from bounded server aggregates', () => {

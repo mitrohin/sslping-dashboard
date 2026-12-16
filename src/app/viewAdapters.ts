@@ -3,6 +3,7 @@ import type {
   AuditLog,
   CheckResult,
   CheckResultHour,
+  CheckStatus,
   Incident,
   Integration,
   JsonObject,
@@ -37,8 +38,8 @@ import type {
   TeamMemberViewModel,
   TeamRole,
   UptimeBar,
-  UptimeBarStatus,
 } from '../data/models'
+import { hourlyAvailability } from './uptime'
 
 type DateInput = string | number | Date
 
@@ -216,20 +217,6 @@ function monitorTarget(monitor: Monitor, type: MonitorType): string {
   }
 }
 
-function uptimeBarStatus(status: unknown): UptimeBarStatus {
-  switch (status) {
-    case 'ok':
-      return 'up'
-    case 'failed':
-      return 'down'
-    case 'degraded':
-      return 'degraded'
-    case 'skipped':
-    default:
-      return 'no-data'
-  }
-}
-
 function toUptimeBars(
   monitor: Pick<Monitor, 'id' | 'type' | 'regions'>,
   checks: readonly CheckResult[],
@@ -243,7 +230,7 @@ function toUptimeBars(
   const buckets = Array.from({ length: 24 }, (_, index) => ({
     id: `${monitor.id}-hour-${index}`,
     startedAt: new Date(firstHour + index * hourMs).toISOString(),
-    latestByRegion: new Map<string, { status: UptimeBarStatus; timestamp: number }>(),
+    latestByRegion: new Map<string, { status: CheckStatus; timestamp: number }>(),
     responseTimeSum: 0,
     responseTimeSamples: 0,
   }))
@@ -251,7 +238,7 @@ function toUptimeBars(
   const recordObservation = (
     timestamp: number,
     region: string,
-    status: UptimeBarStatus,
+    status: CheckStatus,
     latencySum: number,
     samples: number,
   ) => {
@@ -272,7 +259,7 @@ function toUptimeBars(
       if (hour.monitor_id && hour.monitor_id !== monitor.id) continue
       const timestamp = toTimestamp(hour.at)
       if (timestamp === null) continue
-      recordObservation(timestamp, hour.region || 'local', uptimeBarStatus(hour.status), hour.latency_sum_ms, hour.samples)
+      recordObservation(timestamp, hour.region || 'local', hour.status, hour.latency_sum_ms, hour.samples)
     }
   } else {
     for (const check of checks) {
@@ -283,29 +270,20 @@ function toUptimeBars(
       recordObservation(
         timestamp,
         check.region || 'local',
-        uptimeBarStatus(check.status),
+        check.status,
         responseTime ?? 0,
         responseTime === undefined ? 0 : 1,
       )
     }
   }
 
-  const requiresLocationConsensus = ['http', 'keyword', 'tcp', 'udp', 'tls', 'dns', 'domain', 'reachability'].includes(monitor.type)
-  const requiredFailures = requiresLocationConsensus ? 2 : 1
   const values = buckets.map((bucket) => {
-    const statuses = [...bucket.latestByRegion.values()].map(({ status }) => status)
-    const failures = statuses.filter((status) => status === 'down').length
-    const status: UptimeBarStatus = failures >= requiredFailures
-      ? 'down'
-      : statuses.includes('degraded')
-        ? 'degraded'
-        : statuses.some((value) => value === 'up' || value === 'down')
-          ? 'up'
-          : 'no-data'
+    const latest = new Map<string, CheckStatus>()
+    for (const [region, observation] of bucket.latestByRegion) latest.set(region, observation.status)
     return {
       id: bucket.id,
       startedAt: bucket.startedAt,
-      status,
+      status: hourlyAvailability(monitor, latest),
       responseTimeMs: bucket.responseTimeSamples > 0
         ? bucket.responseTimeSum / bucket.responseTimeSamples
         : undefined,

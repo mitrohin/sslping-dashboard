@@ -8,6 +8,23 @@ afterEach(() => {
   cleanup()
 })
 
+describe('MonitorForm availability settings', () => {
+  it.each(['http', 'keyword'] as const)('explains automatic confirmation when editing a distributed %s website', (type) => {
+    render(<MonitorForm initialValue={{ ...defaultMonitorDraft, type, regions: ['local', 'ams-1'] }} lockType onSubmit={vi.fn()} />)
+    fireEvent.click(screen.getByRole('button', { name: /advanced settings/i }))
+    expect(screen.getByText(/all locations report a failure and closes on the first successful check/i)).toBeInTheDocument()
+    expect(screen.queryByText('Failure threshold')).not.toBeInTheDocument()
+    expect(screen.queryByText('Recovery threshold')).not.toBeInTheDocument()
+  })
+
+  it('keeps the configured thresholds for single-location websites', () => {
+    render(<MonitorForm initialValue={{ ...defaultMonitorDraft, type: 'http', regions: ['local'] }} lockType onSubmit={vi.fn()} />)
+    fireEvent.click(screen.getByRole('button', { name: /advanced settings/i }))
+    expect(screen.getByText('Failure threshold')).toBeInTheDocument()
+    expect(screen.getByText('Recovery threshold')).toBeInTheDocument()
+  })
+})
+
 describe('MonitorForm legacy monitor compatibility', () => {
   it('offers a billing upgrade when the active plan limit is exceeded', async () => {
     const onSubmit = vi.fn().mockRejectedValue(new ApiError({

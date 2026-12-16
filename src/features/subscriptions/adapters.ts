@@ -10,8 +10,8 @@ import type {
   MonitorViewModel,
   ResponseTimeSeries,
   UptimeBar,
-  UptimeBarStatus,
 } from '../../data'
+import { hourlyAvailability } from '../../app/uptime'
 
 const typeLabels: Readonly<Record<MonitorType, string>> = {
   http: 'HTTP',
@@ -47,10 +47,10 @@ function latency(hour: CheckResultHour): number | undefined {
 }
 
 function subscriptionUptimeBars(subscription: MonitorSubscription): UptimeBar[] {
-  const buckets = new Map<string, { statuses: CheckStatus[]; latencySum: number; samples: number }>()
+  const buckets = new Map<string, { statuses: Map<string, CheckStatus>; latencySum: number; samples: number }>()
   for (const hour of subscription.history ?? []) {
-    const bucket = buckets.get(hour.at) ?? { statuses: [], latencySum: 0, samples: 0 }
-    bucket.statuses.push(hour.status)
+    const bucket = buckets.get(hour.at) ?? { statuses: new Map<string, CheckStatus>(), latencySum: 0, samples: 0 }
+    bucket.statuses.set(hour.region || 'local', hour.status)
     if (Number.isFinite(hour.latency_sum_ms) && Number.isFinite(hour.samples) && hour.samples > 0) {
       bucket.latencySum += Math.max(0, hour.latency_sum_ms)
       bucket.samples += hour.samples
@@ -58,23 +58,13 @@ function subscriptionUptimeBars(subscription: MonitorSubscription): UptimeBar[] 
     buckets.set(hour.at, bucket)
   }
 
-  const requiresLocationConsensus = ['http', 'keyword', 'tcp', 'udp', 'tls', 'dns', 'domain', 'reachability'].includes(subscription.monitor.type)
-  const requiredFailures = requiresLocationConsensus ? 2 : 1
   return [...buckets.entries()]
     .sort(([left], [right]) => Date.parse(left) - Date.parse(right))
     .map(([startedAt, bucket], index) => {
-      const failures = bucket.statuses.filter((status) => status === 'failed').length
-      const status: UptimeBarStatus = failures >= requiredFailures
-        ? 'down'
-        : bucket.statuses.includes('degraded')
-          ? 'degraded'
-          : bucket.statuses.some((value) => value === 'ok' || value === 'failed')
-            ? 'up'
-            : 'no-data'
       return {
         id: `${subscription.subscription_id}:${startedAt}:${index}`,
         startedAt,
-        status,
+        status: hourlyAvailability(subscription.monitor, bucket.statuses),
         responseTimeMs: bucket.samples > 0 ? bucket.latencySum / bucket.samples : undefined,
       }
     })

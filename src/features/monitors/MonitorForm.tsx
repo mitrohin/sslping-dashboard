@@ -22,6 +22,7 @@ import { Button, Field, Select, Toggle } from '../../components/ui'
 import type { DNSConfig } from '../../api/types'
 import type { MonitorType } from '../../data'
 import { useI18n } from '../../app/I18nProvider'
+import { isMultiLocationWebsite } from '../../app/uptime'
 import { ApiError } from '../../api/client'
 import { openWorkspaceBilling } from '../billing/events'
 
@@ -196,6 +197,8 @@ export function MonitorForm({
   }, [statusPickerOpen])
 
   const selectedType = useMemo(() => monitorTypes.find((item) => item.value === draft.type)!, [draft.type])
+  const website = draft.type === 'http' || draft.type === 'keyword'
+  const multiLocationWebsite = isMultiLocationWebsite(draft)
   const visibleMonitorTypes = lockType
     ? monitorTypes.filter((item) => item.value === draft.type)
     : creatableMonitorTypes
@@ -400,9 +403,16 @@ export function MonitorForm({
         </button>
         {advanced && (
           <div className="monitor-advanced__content">
-            <div className="form-grid form-grid--three">
-              <Field label={t('monitorForm.failureThreshold')}><input type="number" min={1} max={10} value={draft.failureThreshold} onChange={(event) => set('failureThreshold', Number(event.target.value))} /></Field>
-              <Field label={t('monitorForm.recoveryThreshold')}><input type="number" min={1} max={10} value={draft.recoveryThreshold} onChange={(event) => set('recoveryThreshold', Number(event.target.value))} /></Field>
+            {website && (!lockType || multiLocationWebsite) && (
+              <div className="monitor-location-fixed">{t('monitorForm.websiteAvailability')}</div>
+            )}
+            <div className={multiLocationWebsite ? 'form-grid' : 'form-grid form-grid--three'}>
+              {!multiLocationWebsite && (
+                <>
+                  <Field label={t('monitorForm.failureThreshold')}><input type="number" min={1} max={10} value={draft.failureThreshold} onChange={(event) => set('failureThreshold', Number(event.target.value))} /></Field>
+                  <Field label={t('monitorForm.recoveryThreshold')}><input type="number" min={1} max={10} value={draft.recoveryThreshold} onChange={(event) => set('recoveryThreshold', Number(event.target.value))} /></Field>
+                </>
+              )}
               <Field label={t('monitorForm.slowAlert')}><input type="number" min={0} value={draft.slowThresholdMs} onChange={(event) => set('slowThresholdMs', Number(event.target.value))} placeholder={t('common.disabled')} /></Field>
             </div>
             {(draft.type === 'http' || draft.type === 'keyword') && (
