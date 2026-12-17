@@ -13,7 +13,7 @@ ENV VITE_DEMO_MODE=${VITE_DEMO_MODE}
 ENV VITE_TURNSTILE_SITE_KEY=${VITE_TURNSTILE_SITE_KEY}
 RUN test -n "${VITE_TURNSTILE_SITE_KEY}" && npm run build
 
-FROM nginx/nginx-unprivileged:1.30.7-alpine@sha256:0c53a1f2890c3526bfd201440f0fd3970e5b78f80630f58284aad0d34b5ec7bd
+FROM nginx/nginx-unprivileged:1.31.11-alpine@sha256:49e1d0154e09907c0042c8ac6c48b760c3f1a36d0859bbe29be7738134d794b8
 COPY --chown=101:101 deploy/nginx/default.conf /etc/nginx/conf.d/default.conf
 COPY --chown=101:101 deploy/nginx/security-headers.inc /etc/nginx/conf.d/security-headers.inc
 COPY --from=build --chown=101:101 /app/dist /usr/share/nginx/html
